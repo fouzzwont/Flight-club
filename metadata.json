@@ -1,0 +1,6 @@
+{
+  "name": "Flight Club",
+  "description": "Calm help for travelers when a flight is delayed or canceled: find other flights, nearby places to stay, things to do nearby, and money the airline may owe you.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

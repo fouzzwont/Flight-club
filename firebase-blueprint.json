@@ -1,0 +1,397 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, preferences, emergency contact, and in-app updates stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name shown in greetings and forms.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile photo URL from Google sign-in.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user finished or skipped the first-time welcome setup."
+        },
+        "acceptedTermsAt": {
+          "type": "string",
+          "description": "ISO timestamp when Terms and Privacy Policy were accepted.",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "settings": {
+          "type": "object",
+          "description": "Accessibility, display, theme (calm_blue, sunrise, lagoon, boarding_pass, night), language (en, es, fr, hi), optional savedTraveler profile, currency, home airport, and emergency contact preferences."
+        },
+        "notifications": {
+          "type": "array",
+          "description": "Bounded list (max 40) of trip updates and return reminders."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "onboardingCompleted",
+        "settings",
+        "notifications",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Flight trip record, status, checklist state, alternate flight plan, and outing plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "airline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "airlineCode": { "type": "string", "minLength": 2, "maxLength": 4 },
+        "flightNumber": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "scheduledDeparture": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "scheduledArrival": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "origin": { "type": "object" },
+        "destination": { "type": "object" },
+        "bookingReference": { "type": "string", "minLength": 0, "maxLength": 16 },
+        "cabinClass": {
+          "type": "string",
+          "enum": ["Economy", "Premium Economy", "Business", "First"]
+        },
+        "passengers": { "type": "number" },
+        "passengerName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "passengerEmail": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "status": {
+          "type": "string",
+          "enum": ["on_time", "delayed", "canceled", "diverted"]
+        },
+        "delayMinutes": { "type": "number" },
+        "reason": {
+          "type": "string",
+          "enum": ["weather", "technical", "crew", "atc", "operational", "unknown"]
+        },
+        "isSample": { "type": "boolean" },
+        "arrivalDelayMinutes": { "type": "number" },
+        "departureDelayMinutes": { "type": "number" },
+        "newDeparture": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "newArrival": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "missedConnection": { "type": "boolean" },
+        "terminal": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "gate": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "connectingFlight": { "type": "object" },
+        "flightDataMeta": { "type": "object" },
+        "checklistState": { "type": "object" },
+        "gamePlan": { "type": "object" },
+        "killingTimePlan": { "type": "object" },
+        "returnAlarm": { "type": "object" },
+        "bookingSummary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "airline",
+        "airlineCode",
+        "flightNumber",
+        "date",
+        "scheduledDeparture",
+        "scheduledArrival",
+        "origin",
+        "destination",
+        "bookingReference",
+        "cabinClass",
+        "passengers",
+        "passengerName",
+        "passengerEmail",
+        "status",
+        "delayMinutes",
+        "reason",
+        "checklistState",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Claim": {
+      "title": "Claim",
+      "description": "Airline compensation request letter, tracking status, and history for a trip.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Sent", "Awaiting response", "Paid", "Rejected"]
+        },
+        "letterSubject": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "letterBody": { "type": "string", "minLength": 0, "maxLength": 20000 },
+        "submittedDate": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "followUpDeadline": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tripId",
+        "status",
+        "letterSubject",
+        "letterBody",
+        "submittedDate",
+        "followUpDeadline",
+        "notes",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Travel expense receipt tied to a user trip.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Meals", "Hotel", "Transport", "Toiletries", "Communications", "Other"]
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "photoDataUrl": { "type": "string", "minLength": 0, "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "tripId",
+        "category",
+        "description",
+        "amount",
+        "currency",
+        "date",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Help chat message belonging to a user trip.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string", "minLength": 0, "maxLength": 20000 },
+        "simpleText": { "type": "string", "minLength": 0, "maxLength": 20000 },
+        "createdAtIso": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "tripId",
+        "role",
+        "text",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderSummary": {
+      "title": "OrderSummary",
+      "description": "Booking order summary (reference, route, status, and total only — zero card numbers or ID numbers) stored under signed-in users.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["mock", "duffel", "amadeus"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["mock", "test", "live"]
+        },
+        "flightNumber": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "airline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "originIata": { "type": "string", "minLength": 3, "maxLength": 4 },
+        "destinationIata": { "type": "string", "minLength": 3, "maxLength": 4 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "departureTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "arrivalTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "bookingReference": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "totalAmount": { "type": "number" },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "INR", "GBP", "EUR", "CAD"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "pending", "canceled", "changed"]
+        },
+        "isTestOrder": { "type": "boolean" },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "orderId",
+        "provider",
+        "mode",
+        "flightNumber",
+        "airline",
+        "originIata",
+        "destinationIata",
+        "date",
+        "departureTime",
+        "arrivalTime",
+        "bookingReference",
+        "totalAmount",
+        "currency",
+        "status",
+        "isTestOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile, settings, family Traveler Passes (no ID/card numbers), and updates for a single signed-in traveler."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Trips belonging strictly to userId."
+    },
+    "/users/{userId}/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/Claim" },
+      "description": "Airline claim letters and status trackers belonging strictly to userId."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Expense receipts (with optional compressed receipt image data URL) belonging strictly to userId."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Help chat messages per trip belonging strictly to userId."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderSummary" },
+      "description": "Flight booking order summaries (no card or ID numbers) belonging strictly to userId."
+    }
+  }
+}

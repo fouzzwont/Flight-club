@@ -1,0 +1,877 @@
+import {
+  Airport,
+  OpeningPeriod,
+  PlaceCandidate,
+  PlacePhoto,
+  TravelEstimate,
+} from '../../types/flightClub';
+import { PlacesProvider, PlacesSearchParams } from './placesProvider';
+
+const MOCK_PHOTOS = {
+  bakery: '/src/assets/images/mock_bakery_cafe_1796030291665.jpg',
+  park: '/src/assets/images/mock_botanical_park_1796030292382.jpg',
+  museum: '/src/assets/images/mock_art_museum_1796030293303.jpg',
+  market: '/src/assets/images/mock_street_market_1796030292474.jpg',
+} as const;
+
+function dailyPeriods(
+  openHour: number,
+  openMinute: number,
+  closeHour: number,
+  closeMinute: number,
+  closedDays: number[] = []
+): OpeningPeriod[] {
+  const periods: OpeningPeriod[] = [];
+  for (let day = 0; day < 7; day++) {
+    if (closedDays.includes(day)) continue;
+    const wraps =
+      closeHour < openHour ||
+      (closeHour === openHour && closeMinute <= openMinute);
+    periods.push({
+      openDay: day,
+      openHour,
+      openMinute,
+      closeDay: wraps ? (day + 1) % 7 : day,
+      closeHour,
+      closeMinute,
+    });
+  }
+  return periods;
+}
+
+function makePhotos(
+  primary: keyof typeof MOCK_PHOTOS,
+  secondary: keyof typeof MOCK_PHOTOS,
+  placeSlug: string
+): PlacePhoto[] {
+  const keys: Array<keyof typeof MOCK_PHOTOS> = ['bakery', 'park', 'market', 'museum'];
+  const ordered = [
+    primary,
+    secondary,
+    ...keys.filter((k) => k !== primary && k !== secondary),
+  ].slice(0, 4);
+
+  const credits = [
+    'Local area guide photo',
+    'Street and seating view',
+    'Nearby surroundings',
+    'Traveler snapshot',
+  ];
+
+  return ordered.map((key, idx) => ({
+    id: `${placeSlug}-photo-${idx + 1}`,
+    url: MOCK_PHOTOS[key],
+    widthPx: 1280,
+    heightPx: 720,
+    authorAttributions: [
+      {
+        displayName: credits[idx] || 'Local area photo',
+      },
+    ],
+  }));
+}
+
+function mapsSearchUrl(name: string, city: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    `${name}, ${city}`
+  )}`;
+}
+
+export function haversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildAirportSpecificPlaces(airport: Airport): PlaceCandidate[] {
+  const iata = airport.iata.toUpperCase();
+
+  if (iata === 'LHR') {
+    return [
+      {
+        id: 'mock-lhr-bakery',
+        name: 'Gail’s Bakery Windsor High Street',
+        primaryCategory: 'food',
+        address: '21 Thames St, Windsor SL4 1PL, UK',
+        lat: 51.4836,
+        lon: -0.6064,
+        rating: 4.5,
+        userRatingCount: 840,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Mon–Sun: 07:00 – 19:00'],
+        periods: dailyPeriods(7, 0, 19, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        halal: true,
+        mildSpice: true,
+        quietSpot: true,
+        worthItSentence:
+          'A warm, peaceful bakery near Windsor Castle where you can sit down with hot tea and fresh pastries just 20 minutes from Terminal 5.',
+        bestTimeToVisit: 'Morning between 08:00 and 11:00 or quiet afternoon around 15:00.',
+        photoChecklistPrompt: 'Snap a photo of your tea and pastry by the timber window.',
+        typicalCostEstimate: '£8 – £14 per person',
+        googleMapsUri: mapsSearchUrl('Windsor High Street Bakery', 'Windsor'),
+        photos: makePhotos('bakery', 'market', 'lhr-bakery'),
+        summaryHint: 'Fresh bread, warm pastries, and coffee in a quiet street about 20 minutes from Terminal 5.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-lhr-park',
+        name: 'Windsor Long Walk & Home Park',
+        primaryCategory: 'park',
+        address: 'Long Walk, Windsor SL4 1NJ, UK',
+        lat: 51.4776,
+        lon: -0.6041,
+        rating: 4.8,
+        userRatingCount: 4120,
+        priceLevel: 'FREE',
+        open24h: true,
+        weekdayDescriptions: ['Open 24 hours'],
+        periods: dailyPeriods(0, 0, 23, 59),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        quietSpot: true,
+        worthItSentence:
+          'Flat, paved tree-lined path with benches and a clear view straight up to Windsor Castle.',
+        bestTimeToVisit: 'Daylight hours, especially clear mornings or late afternoon.',
+        photoChecklistPrompt: 'Stand along the path looking toward the castle gates.',
+        typicalCostEstimate: 'Free',
+        googleMapsUri: mapsSearchUrl('The Long Walk Windsor', 'Windsor'),
+        photos: makePhotos('park', 'bakery', 'lhr-park'),
+        summaryHint: 'Wide tree-lined walking path with castle views and plenty of benches to rest.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-lhr-museum',
+        name: 'Royal Botanic Gardens, Kew',
+        primaryCategory: 'museum',
+        address: 'Kew, Richmond TW9 3AE, UK',
+        lat: 51.4787,
+        lon: -0.2956,
+        rating: 4.8,
+        userRatingCount: 28900,
+        priceLevel: 'MODERATE',
+        weekdayDescriptions: ['Mon–Sun: 10:00 – 19:00'],
+        periods: dailyPeriods(10, 0, 19, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: false,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        mildSpice: true,
+        quietSpot: true,
+        worthItSentence:
+          'Calm botanical gardens with warm glasshouses, benches everywhere, and a gentle indoor cafe.',
+        bestTimeToVisit: 'Late morning between 10:30 and 14:00.',
+        photoChecklistPrompt: 'Take a photo inside the tall Victorian Palm House.',
+        typicalCostEstimate: '£20 entry · £12 cafe lunch',
+        googleMapsUri: mapsSearchUrl('Kew Gardens', 'London'),
+        photos: makePhotos('park', 'museum', 'lhr-kew'),
+        summaryHint: 'Victorian glasshouses and 300 acres of botanical calm along the District Line.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-lhr-market',
+        name: 'Borough Market',
+        primaryCategory: 'market',
+        address: '8 Southwark St, London SE1 1TL, UK',
+        lat: 51.5055,
+        lon: -0.091,
+        rating: 4.7,
+        userRatingCount: 64300,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Tue–Sun: 09:00 – 17:00', 'Closed Monday'],
+        periods: dailyPeriods(9, 0, 17, 0, [1]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        jain: true,
+        halal: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        worthItSentence:
+          'A lively covered food market where you can pick up a warm meal, cheese, or British treats under one roof.',
+        bestTimeToVisit: '10:00 – 11:45 before the lunchtime crowd peaks.',
+        photoChecklistPrompt: 'Capture the green iron arches above the market stalls.',
+        typicalCostEstimate: '£10 – £18 for lunch and a drink',
+        googleMapsUri: mapsSearchUrl('Borough Market', 'London'),
+        photos: makePhotos('market', 'bakery', 'lhr-borough'),
+        summaryHint: 'Covered historic food hall reachable via Elizabeth Line + Jubilee Line for proper hot street food.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-lhr-gallery',
+        name: 'Tate Modern Bankside Atrium',
+        primaryCategory: 'museum',
+        address: 'Bankside, London SE1 9TG, UK',
+        lat: 51.5076,
+        lon: -0.0994,
+        rating: 4.6,
+        userRatingCount: 72100,
+        priceLevel: 'FREE',
+        weekdayDescriptions: ['Mon–Sun: 10:00 – 18:00'],
+        periods: dailyPeriods(10, 0, 18, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        quietSpot: true,
+        worthItSentence:
+          'Free indoor museum with step-free lifts, plenty of seating, luggage cloakroom, and river views.',
+        bestTimeToVisit: 'Weekday mornings or mid-afternoon after 14:30.',
+        photoChecklistPrompt: 'Look across the River Thames toward St. Paul’s Cathedral.',
+        typicalCostEstimate: 'Free main entry',
+        googleMapsUri: mapsSearchUrl('Tate Modern', 'London'),
+        photos: makePhotos('museum', 'park', 'lhr-tate'),
+        summaryHint: 'Free Turbine Hall exhibitions and Thames riverfront promenade views.',
+        dataSource: 'mock',
+      },
+    ];
+  }
+
+  if (iata === 'CDG') {
+    return [
+      {
+        id: 'mock-cdg-bakery',
+        name: 'Du Pain et des Idées',
+        primaryCategory: 'food',
+        address: '34 Rue Yves Toudic, 75010 Paris, France',
+        lat: 48.8713,
+        lon: 2.3627,
+        rating: 4.7,
+        userRatingCount: 6410,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Mon–Fri: 07:00 – 20:00'],
+        periods: dailyPeriods(7, 0, 20, 0, [0, 6]),
+        wheelchairAccessible: false,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: false,
+        stepFreeAccess: false,
+        restroomsNearby: true,
+        vegetarian: true,
+        mildSpice: true,
+        worthItSentence:
+          'Classic historic Paris bakery two short blocks from the canal, famous for crisp pistachio rolls.',
+        bestTimeToVisit: 'Mid-morning around 09:30 or mid-afternoon around 15:00.',
+        photoChecklistPrompt: 'Photograph the painted glass ceiling and warm pastry counter.',
+        typicalCostEstimate: '€6 – €12 per person',
+        googleMapsUri: mapsSearchUrl('Du Pain et des Idees', 'Paris'),
+        photos: makePhotos('bakery', 'market', 'cdg-bakery'),
+        summaryHint: 'Pistachio escargot pastries two blocks off Canal Saint-Martin, quick walk from Gare du Nord.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-cdg-park',
+        name: 'Canal Saint-Martin Promenade',
+        primaryCategory: 'park',
+        address: 'Quai de Valmy, 75010 Paris, France',
+        lat: 48.8732,
+        lon: 2.3652,
+        rating: 4.6,
+        userRatingCount: 9200,
+        priceLevel: 'FREE',
+        open24h: true,
+        weekdayDescriptions: ['Open 24 hours'],
+        periods: dailyPeriods(0, 0, 23, 59),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        quietSpot: true,
+        worthItSentence:
+          'Level waterside path with shaded benches and quiet neighborhoods away from heavy crowds.',
+        bestTimeToVisit: 'Late morning or peaceful late afternoon.',
+        photoChecklistPrompt: 'Snap the green iron footbridge curving over the water.',
+        typicalCostEstimate: 'Free',
+        googleMapsUri: mapsSearchUrl('Canal Saint-Martin', 'Paris'),
+        photos: makePhotos('park', 'bakery', 'cdg-canal'),
+        summaryHint: 'Tree-shaded iron footbridges and canal benches a short walk from RER B.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-cdg-market',
+        name: 'Marché des Enfants Rouges',
+        primaryCategory: 'market',
+        address: '39 Rue de Bretagne, 75003 Paris, France',
+        lat: 48.8628,
+        lon: 2.3621,
+        rating: 4.5,
+        userRatingCount: 15800,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Tue–Sun: 08:30 – 20:30', 'Closed Monday'],
+        periods: dailyPeriods(8, 30, 20, 30, [1]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        halal: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        worthItSentence:
+          'Paris’s oldest covered food market where you can sit down for fresh cooked crepes, pasta, or tagines.',
+        bestTimeToVisit: '11:30 or 14:30 to get a counter seat right away.',
+        photoChecklistPrompt: 'Take a picture of the flower stall at the market entrance.',
+        typicalCostEstimate: '€12 – €20 per meal',
+        googleMapsUri: mapsSearchUrl('Marche des Enfants Rouges', 'Paris'),
+        photos: makePhotos('market', 'bakery', 'cdg-market'),
+        summaryHint: 'Paris’s oldest covered market with counter seats for Moroccan tagines and galettes.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-cdg-museum',
+        name: 'Musée de l’Air et de l’Espace',
+        primaryCategory: 'museum',
+        address: 'Aéroport de Paris-Le Bourget, 93350 Le Bourget',
+        lat: 48.9472,
+        lon: 2.4351,
+        rating: 4.6,
+        userRatingCount: 8300,
+        priceLevel: 'MODERATE',
+        weekdayDescriptions: ['Tue–Sun: 10:00 – 18:00', 'Closed Monday'],
+        periods: dailyPeriods(10, 0, 18, 0, [1]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        shoppingSpot: true,
+        quietSpot: true,
+        worthItSentence:
+          'Only 15 minutes from CDG airport, featuring two historic Concorde jets you can walk right through indoors.',
+        bestTimeToVisit: 'Anytime between 10:00 and 16:30.',
+        photoChecklistPrompt: 'Take a photo standing beside the Concorde nose cone.',
+        typicalCostEstimate: '€17 entry',
+        googleMapsUri: mapsSearchUrl('Musee de l Air et de l Espace', 'Le Bourget'),
+        photos: makePhotos('museum', 'park', 'cdg-museum'),
+        summaryHint: 'About 15 minutes from Paris airport on the way toward the city, with famous historic planes indoors.',
+        dataSource: 'mock',
+      },
+    ];
+  }
+
+  if (iata === 'DEL') {
+    return [
+      {
+        id: 'mock-del-food',
+        name: 'Carnatic Cafe Aerocity',
+        primaryCategory: 'food',
+        address: 'Worldmark 1, Aerocity, New Delhi 110037, India',
+        lat: 28.5515,
+        lon: 77.1211,
+        rating: 4.5,
+        userRatingCount: 3920,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Mon–Sun: 08:30 – 23:00'],
+        periods: dailyPeriods(8, 30, 23, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        jain: true,
+        halal: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        worthItSentence:
+          'Clean, air-conditioned South Indian restaurant just 8 minutes from Terminal 3 with mild and Jain-friendly dishes.',
+        bestTimeToVisit: 'Breakfast (09:00–11:00) or early dinner (17:30–19:30).',
+        photoChecklistPrompt: 'Snap the crispy dosa and brass filter coffee cup.',
+        typicalCostEstimate: '₹450 – ₹750 per person',
+        googleMapsUri: mapsSearchUrl('Aerocity Dining', 'New Delhi'),
+        photos: makePhotos('bakery', 'market', 'del-food'),
+        summaryHint: 'Warm South Indian food and fresh coffee about 8 minutes from Terminal 3.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-del-park',
+        name: 'Lodhi Gardens',
+        primaryCategory: 'park',
+        address: 'Lodhi Rd, New Delhi 110003, India',
+        lat: 28.5931,
+        lon: 77.2197,
+        rating: 4.7,
+        userRatingCount: 44100,
+        priceLevel: 'FREE',
+        weekdayDescriptions: ['Mon–Sun: 06:00 – 20:00'],
+        periods: dailyPeriods(6, 0, 20, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        quietSpot: true,
+        worthItSentence:
+          'Peaceful shaded walking paths around 15th-century stone domes and gardens.',
+        bestTimeToVisit: 'Early morning or late afternoon before sunset.',
+        photoChecklistPrompt: 'Photograph the Bara Gumbad stone dome framed by palm trees.',
+        typicalCostEstimate: 'Free',
+        googleMapsUri: mapsSearchUrl('Lodhi Gardens', 'New Delhi'),
+        photos: makePhotos('park', 'museum', 'del-lodhi'),
+        summaryHint: '15th-century sandstone tombs set in quiet shaded lawns accessible by Airport Express Metro.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-del-market',
+        name: 'Dilli Haat INA',
+        primaryCategory: 'market',
+        address: 'Sri Aurobindo Marg, Laxmi Bai Nagar, New Delhi 110023',
+        lat: 28.5733,
+        lon: 77.2075,
+        rating: 4.4,
+        userRatingCount: 52300,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Mon–Sun: 10:30 – 22:00'],
+        periods: dailyPeriods(10, 30, 22, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        jain: true,
+        halal: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        worthItSentence:
+          'Traffic-free courtyard craft market with paved paths, local gifts, and sit-down food stalls from all over India.',
+        bestTimeToVisit: 'Late morning or 16:00 – 19:00.',
+        photoChecklistPrompt: 'Snap the colorful handwoven stalls in the main courtyard.',
+        typicalCostEstimate: '₹100 entry · ₹350 – ₹600 meal',
+        googleMapsUri: mapsSearchUrl('Dilli Haat INA', 'New Delhi'),
+        photos: makePhotos('market', 'bakery', 'del-haat'),
+        summaryHint: 'Open-air regional craft bazaar and food stalls across Indian states.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-del-museum',
+        name: 'National Crafts Museum & Hastkala Academy',
+        primaryCategory: 'museum',
+        address: 'Bhairon Marg, Pragati Maidan, New Delhi 110001',
+        lat: 28.6131,
+        lon: 77.2421,
+        rating: 4.6,
+        userRatingCount: 8900,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Tue–Sun: 10:00 – 18:00', 'Closed Monday'],
+        periods: dailyPeriods(10, 0, 18, 0, [1]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        quietSpot: true,
+        worthItSentence:
+          'Calm courtyard galleries of traditional Indian textiles and pottery with a shaded garden cafe.',
+        bestTimeToVisit: '10:30 – 15:30.',
+        photoChecklistPrompt: 'Capture the carved wooden courtyard veranda.',
+        typicalCostEstimate: '₹20 – ₹300 entry',
+        googleMapsUri: mapsSearchUrl('National Crafts Museum', 'New Delhi'),
+        photos: makePhotos('museum', 'market', 'del-museum'),
+        summaryHint: 'Courtyard textile galleries and a shaded outdoor verandah cafe.',
+        dataSource: 'mock',
+      },
+    ];
+  }
+
+  if (iata === 'ORD') {
+    return [
+      {
+        id: 'mock-ord-park',
+        name: 'Catherine Chevalier Woods & River Trail',
+        primaryCategory: 'park',
+        address: 'East River Rd & Higgins Rd, Rosemont / Chicago, IL',
+        lat: 41.9912,
+        lon: -87.8682,
+        rating: 4.7,
+        userRatingCount: 2450,
+        priceLevel: 'FREE',
+        weekdayDescriptions: ['Mon–Sun: 06:30 – 21:00'],
+        periods: dailyPeriods(6, 30, 21, 0),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        quietSpot: true,
+        worthItSentence:
+          'Easy paved woodland loop only one stop from O’Hare where you can stretch your legs in fresh air.',
+        bestTimeToVisit: 'Daylight hours, morning or afternoon.',
+        photoChecklistPrompt: 'Take a photo along the quiet river footbridge.',
+        typicalCostEstimate: 'Free',
+        googleMapsUri: mapsSearchUrl('Catherine Chevalier Woods', 'Chicago'),
+        photos: makePhotos('park', 'bakery', 'ord-park'),
+        summaryHint: 'Quiet Des Plaines River trail loop one Blue Line stop from O’Hare.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-ord-food',
+        name: 'Loaf Lounge & Espresso (Avondale)',
+        primaryCategory: 'food',
+        address: '2934 N Milwaukee Ave, Chicago, IL 60618',
+        lat: 41.9347,
+        lon: -87.7165,
+        rating: 4.8,
+        userRatingCount: 1620,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Wed–Sun: 08:00 – 15:00'],
+        periods: dailyPeriods(8, 0, 15, 0, [1, 2]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        mildSpice: true,
+        worthItSentence:
+          'Friendly neighborhood cafe right off the Blue Line with warm sandwiches, cake, and comfortable tables.',
+        bestTimeToVisit: '08:30 – 11:30 or 13:30 – 14:45.',
+        photoChecklistPrompt: 'Snap the bakery case and your morning coffee.',
+        typicalCostEstimate: '$12 – $18 per person',
+        googleMapsUri: mapsSearchUrl('Loaf Lounge', 'Chicago'),
+        photos: makePhotos('bakery', 'market', 'ord-loaf'),
+        summaryHint: 'Easy ride on the Blue Line train from O’Hare for warm breakfast sandwiches and coffee.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-ord-market',
+        name: 'Chicago French Market',
+        primaryCategory: 'market',
+        address: '131 N Clinton St, Chicago, IL 60661',
+        lat: 41.8842,
+        lon: -87.6411,
+        rating: 4.5,
+        userRatingCount: 5100,
+        priceLevel: 'INEXPENSIVE',
+        weekdayDescriptions: ['Mon–Sat: 08:00 – 19:00'],
+        periods: dailyPeriods(8, 0, 19, 0, [0]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: true,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        vegan: true,
+        halal: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        worthItSentence:
+          'Warm indoor market hall with 30+ food counters, plenty of chairs, and clean restrooms.',
+        bestTimeToVisit: 'Anytime outside 12:15–13:15 lunch rush.',
+        photoChecklistPrompt: 'Take a photo of the colorful crepe and sandwich counters.',
+        typicalCostEstimate: '$12 – $20 per person',
+        googleMapsUri: mapsSearchUrl('Chicago French Market', 'Chicago'),
+        photos: makePhotos('market', 'bakery', 'ord-market'),
+        summaryHint: 'Indoor commuter food hall with 30+ local counters and reliable seating.',
+        dataSource: 'mock',
+      },
+      {
+        id: 'mock-ord-museum',
+        name: 'Art Institute of Chicago',
+        primaryCategory: 'museum',
+        address: '111 S Michigan Ave, Chicago, IL 60603',
+        lat: 41.8796,
+        lon: -87.6237,
+        rating: 4.8,
+        userRatingCount: 41200,
+        priceLevel: 'MODERATE',
+        weekdayDescriptions: ['Mon, Thu–Sun: 11:00 – 17:00'],
+        periods: dailyPeriods(11, 0, 17, 0, [2, 3]),
+        wheelchairAccessible: true,
+        goodForChildren: true,
+        lowWalking: false,
+        seatingAvailable: true,
+        stepFreeAccess: true,
+        restroomsNearby: true,
+        vegetarian: true,
+        mildSpice: true,
+        shoppingSpot: true,
+        quietSpot: true,
+        worthItSentence:
+          'World-famous paintings, elevators to every floor, free coat/bag check, and quiet garden benches.',
+        bestTimeToVisit: '11:00 – 15:30.',
+        photoChecklistPrompt: 'Snap the bronze lions guarding the Michigan Avenue steps.',
+        typicalCostEstimate: '$32 entry',
+        googleMapsUri: mapsSearchUrl('Art Institute of Chicago', 'Chicago'),
+        photos: makePhotos('museum', 'park', 'ord-art'),
+        summaryHint: 'World-class galleries and quiet courtyard benches right off the Loop.',
+        dataSource: 'mock',
+      },
+    ];
+  }
+
+  return [
+    {
+      id: `mock-${iata.toLowerCase()}-bakery`,
+      name: `${airport.city} Terminal Edge Roasters & Bakery`,
+      primaryCategory: 'food',
+      address: `Transit District, ${airport.city}, ${airport.country}`,
+      lat: Number((airport.lat + 0.032).toFixed(4)),
+      lon: Number((airport.lon + 0.028).toFixed(4)),
+      rating: 4.6,
+      userRatingCount: 615,
+      priceLevel: 'INEXPENSIVE',
+      weekdayDescriptions: ['Mon–Sun: 06:30 – 21:00'],
+      periods: dailyPeriods(6, 30, 21, 0),
+      wheelchairAccessible: true,
+      goodForChildren: true,
+      lowWalking: true,
+      seatingAvailable: true,
+      stepFreeAccess: true,
+      restroomsNearby: true,
+      vegetarian: true,
+      vegan: true,
+      jain: true,
+      halal: true,
+      mildSpice: true,
+      quietSpot: true,
+      worthItSentence: `A calm local cafe about 15 minutes from ${airport.iata} with real food, comfortable seats, and Wi-Fi.`,
+      bestTimeToVisit: 'Morning or mid-afternoon.',
+      photoChecklistPrompt: 'Take a warm coffee-and-window photo before heading back.',
+      typicalCostEstimate: '$10 – $18 per person',
+      googleMapsUri: mapsSearchUrl(`${airport.city} bakery cafe`, airport.city),
+      photos: makePhotos('bakery', 'market', `${iata.toLowerCase()}-bakery`),
+      summaryHint: `Quiet neighborhood bakery and coffee shop about 15 minutes from ${airport.iata}.`,
+      dataSource: 'mock',
+    },
+    {
+      id: `mock-${iata.toLowerCase()}-park`,
+      name: `${airport.city} Botanical & River Walk`,
+      primaryCategory: 'park',
+      address: `Parkway Avenue, ${airport.city}, ${airport.country}`,
+      lat: Number((airport.lat + 0.048).toFixed(4)),
+      lon: Number((airport.lon - 0.035).toFixed(4)),
+      rating: 4.7,
+      userRatingCount: 1840,
+      priceLevel: 'FREE',
+      open24h: true,
+      weekdayDescriptions: ['Open 24 hours'],
+      periods: dailyPeriods(0, 0, 23, 59),
+      wheelchairAccessible: true,
+      goodForChildren: true,
+      lowWalking: true,
+      seatingAvailable: true,
+      stepFreeAccess: true,
+      restroomsNearby: true,
+      quietSpot: true,
+      worthItSentence:
+        'Flat, shaded walkways with plenty of benches to rest and get fresh air outside the terminal.',
+      bestTimeToVisit: 'Morning or late afternoon daylight.',
+      photoChecklistPrompt: 'Capture the shaded walkway and trees along the water.',
+      typicalCostEstimate: 'Free',
+      googleMapsUri: mapsSearchUrl(`${airport.city} park`, airport.city),
+      photos: makePhotos('park', 'bakery', `${iata.toLowerCase()}-park`),
+      summaryHint: 'Shaded benches, fresh air, and a quiet place to walk outside the airport.',
+      dataSource: 'mock',
+    },
+    {
+      id: `mock-${iata.toLowerCase()}-market`,
+      name: `${airport.city} Covered Market Hall`,
+      primaryCategory: 'market',
+      address: `Central Square, ${airport.city}, ${airport.country}`,
+      lat: Number((airport.lat + 0.068).toFixed(4)),
+      lon: Number((airport.lon + 0.052).toFixed(4)),
+      rating: 4.6,
+      userRatingCount: 3490,
+      priceLevel: 'INEXPENSIVE',
+      weekdayDescriptions: ['Mon–Sun: 08:30 – 20:00'],
+      periods: dailyPeriods(8, 30, 20, 0),
+      wheelchairAccessible: true,
+      goodForChildren: true,
+      lowWalking: true,
+      seatingAvailable: true,
+      stepFreeAccess: true,
+      restroomsNearby: true,
+      vegetarian: true,
+      vegan: true,
+      halal: true,
+      mildSpice: true,
+      shoppingSpot: true,
+      worthItSentence:
+        'Indoor market hall with local food stalls, clean seating, and small souvenirs under one roof.',
+      bestTimeToVisit: '10:00 – 12:00 or 14:30 – 17:30.',
+      photoChecklistPrompt: 'Snap the colorful local produce and craft displays.',
+      typicalCostEstimate: '$12 – $20 per person',
+      googleMapsUri: mapsSearchUrl(`${airport.city} food market`, airport.city),
+      photos: makePhotos('market', 'bakery', `${iata.toLowerCase()}-market`),
+      summaryHint: 'Indoor local market stalls where you can sit down for a warm meal while you wait.',
+      dataSource: 'mock',
+    },
+    {
+      id: `mock-${iata.toLowerCase()}-museum`,
+      name: `${airport.city} Contemporary Arts Pavilion`,
+      primaryCategory: 'museum',
+      address: `Museum Quarter, ${airport.city}, ${airport.country}`,
+      lat: Number((airport.lat - 0.055).toFixed(4)),
+      lon: Number((airport.lon + 0.045).toFixed(4)),
+      rating: 4.7,
+      userRatingCount: 2780,
+      priceLevel: 'MODERATE',
+      weekdayDescriptions: ['Mon–Sun: 10:00 – 18:30'],
+      periods: dailyPeriods(10, 0, 18, 30),
+      wheelchairAccessible: true,
+      goodForChildren: true,
+      lowWalking: true,
+      seatingAvailable: true,
+      stepFreeAccess: true,
+      restroomsNearby: true,
+      vegetarian: true,
+      mildSpice: true,
+      shoppingSpot: true,
+      quietSpot: true,
+      worthItSentence:
+        'Air-conditioned museum with lifts, bench seating in every room, and small bag check.',
+      bestTimeToVisit: '10:30 – 16:00.',
+      photoChecklistPrompt: 'Take a photo in the sunlit central hall.',
+      typicalCostEstimate: '$15 – $22 entry',
+      googleMapsUri: mapsSearchUrl(`${airport.city} art museum`, airport.city),
+      photos: makePhotos('museum', 'park', `${iata.toLowerCase()}-museum`),
+      summaryHint: 'Quiet indoor galleries with places to sit and bag check for small carry-on bags.',
+      dataSource: 'mock',
+    },
+    {
+      id: `mock-${iata.toLowerCase()}-view`,
+      name: `${airport.city} Old Town Quarter & Overlook`,
+      primaryCategory: 'viewpoint',
+      address: `Historic Center, ${airport.city}, ${airport.country}`,
+      lat: Number((airport.lat - 0.041).toFixed(4)),
+      lon: Number((airport.lon - 0.039).toFixed(4)),
+      rating: 4.5,
+      userRatingCount: 1520,
+      priceLevel: 'FREE',
+      open24h: true,
+      weekdayDescriptions: ['Open 24 hours'],
+      periods: dailyPeriods(0, 0, 23, 59),
+      wheelchairAccessible: false,
+      goodForChildren: true,
+      lowWalking: false,
+      seatingAvailable: true,
+      stepFreeAccess: false,
+      restroomsNearby: true,
+      shoppingSpot: true,
+      worthItSentence:
+        'Historic neighborhood viewpoint for local architecture and small shops.',
+      bestTimeToVisit: 'Late morning or golden hour before sunset.',
+      photoChecklistPrompt: 'Snap the skyline view from the main square overlook.',
+      typicalCostEstimate: 'Free',
+      googleMapsUri: mapsSearchUrl(`${airport.city} historic center`, airport.city),
+      photos: makePhotos('park', 'market', `${iata.toLowerCase()}-view`),
+      summaryHint: 'Easy-to-walk historic neighborhood for a calm afternoon stroll.',
+      dataSource: 'mock',
+    },
+  ];
+}
+
+export class MockPlacesProvider implements PlacesProvider {
+  readonly id = 'mock' as const;
+  private registry: Record<string, PlaceCandidate> = {};
+
+  async searchPlaces({ airport }: PlacesSearchParams): Promise<PlaceCandidate[]> {
+    const places = buildAirportSpecificPlaces(airport);
+    for (const p of places) {
+      this.registry[p.id] = p;
+    }
+    return places;
+  }
+
+  async getPlaceDetails(placeId: string): Promise<PlaceCandidate | null> {
+    return this.registry[placeId] ?? null;
+  }
+
+  async getTravelMatrix(params: {
+    origins: Array<{ id: string; lat: number; lon: number }>;
+    destinations: Array<{ id: string; lat: number; lon: number }>;
+    mode?: 'DRIVE' | 'TRANSIT';
+  }): Promise<TravelEstimate[]> {
+    const mode = params.mode ?? 'TRANSIT';
+    const avgSpeedKmh = mode === 'DRIVE' ? 38 : 30;
+    const estimates: TravelEstimate[] = [];
+
+    for (const origin of params.origins) {
+      for (const dest of params.destinations) {
+        if (origin.id === dest.id) {
+          estimates.push({
+            originId: origin.id,
+            destinationId: dest.id,
+            durationMinutes: 0,
+            distanceKm: 0,
+            mode,
+            isEstimateFallback: true,
+          });
+          continue;
+        }
+        const km = haversineKm(origin.lat, origin.lon, dest.lat, dest.lon);
+        const roadKm = Math.max(0.5, Number((km * 1.25).toFixed(1)));
+        const minutes = Math.max(6, Math.round((roadKm / avgSpeedKmh) * 60 + 5));
+        estimates.push({
+          originId: origin.id,
+          destinationId: dest.id,
+          durationMinutes: minutes,
+          distanceKm: roadKm,
+          mode,
+          isEstimateFallback: true,
+        });
+      }
+    }
+
+    return estimates;
+  }
+
+  getPhotoUrl(photoRef: string): string {
+    return photoRef;
+  }
+}

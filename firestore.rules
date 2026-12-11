@@ -1,0 +1,326 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes unless explicitly permitted below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSavedTravelerMap(t) {
+      return t is map
+        && t.keys().hasAll(['fullName', 'email', 'phone', 'seatPreference', 'bagPreference'])
+        && t.keys().hasOnly(['id', 'relationLabel', 'fullName', 'email', 'phone', 'dateOfBirth', 'homeAirportIata', 'usualOriginIata', 'usualDestinationIata', 'seatPreference', 'bagPreference', 'mealPreference', 'tripsCount'])
+        && (!('id' in t) || (t.id is string && t.id.size() <= 64))
+        && (!('relationLabel' in t) || (t.relationLabel is string && t.relationLabel.size() <= 40))
+        && t.fullName is string && t.fullName.size() <= 120
+        && t.email is string && t.email.size() <= 200
+        && t.phone is string && t.phone.size() <= 40
+        && (!('dateOfBirth' in t) || (t.dateOfBirth is string && t.dateOfBirth.size() <= 10))
+        && (!('homeAirportIata' in t) || (t.homeAirportIata is string && t.homeAirportIata.size() <= 4))
+        && (!('usualOriginIata' in t) || (t.usualOriginIata is string && t.usualOriginIata.size() <= 4))
+        && (!('usualDestinationIata' in t) || (t.usualDestinationIata is string && t.usualDestinationIata.size() <= 4))
+        && t.seatPreference is string && t.seatPreference in ['any', 'window', 'aisle', 'extra_legroom']
+        && t.bagPreference is string && t.bagPreference in ['carry_on_only', 'one_checked_bag']
+        && (!('mealPreference' in t) || (t.mealPreference is string && t.mealPreference in ['standard', 'vegetarian', 'vegan', 'halal', 'jain', 'gluten_free']))
+        && (!('tripsCount' in t) || (t.tripsCount is number && t.tripsCount >= 0 && t.tripsCount <= 10000));
+    }
+
+    function isValidSettingsMap(s) {
+      return s is map
+        && s.keys().hasAll(['homeAirportIata', 'preferredCurrency', 'textSize', 'theme', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactEmail'])
+        && s.keys().hasOnly(['homeAirportIata', 'preferredCurrency', 'textSize', 'theme', 'language', 'savedTraveler', 'savedTravelers', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactEmail'])
+        && s.homeAirportIata is string && s.homeAirportIata.size() >= 3 && s.homeAirportIata.size() <= 4
+        && s.preferredCurrency is string && s.preferredCurrency in ['USD', 'EUR', 'GBP', 'INR', 'CAD']
+        && s.textSize is string && s.textSize in ['normal', 'large', 'xlarge']
+        && s.theme is string && s.theme in ['calm_blue', 'sunrise', 'lagoon', 'boarding_pass', 'night', 'light', 'dark']
+        && (!('language' in s) || (s.language is string && s.language in ['en', 'es', 'fr', 'hi']))
+        && (!('savedTraveler' in s) || s.savedTraveler == null || isValidSavedTravelerMap(s.savedTraveler))
+        && (!('savedTravelers' in s) || (s.savedTravelers is list && s.savedTravelers.size() <= 10 && (s.savedTravelers.size() == 0 || isValidSavedTravelerMap(s.savedTravelers[0]))))
+        && s.emergencyContactName is string && s.emergencyContactName.size() <= 120
+        && s.emergencyContactPhone is string && s.emergencyContactPhone.size() <= 40
+        && s.emergencyContactEmail is string && s.emergencyContactEmail.size() <= 200;
+    }
+
+    function isValidAirportMap(ap) {
+      return ap is map
+        && ap.keys().hasAll(['iata', 'name', 'city', 'country', 'region', 'lat', 'lon'])
+        && ap.keys().hasOnly(['iata', 'name', 'city', 'country', 'region', 'lat', 'lon'])
+        && ap.iata is string && ap.iata.size() >= 3 && ap.iata.size() <= 4
+        && ap.name is string && ap.name.size() >= 1 && ap.name.size() <= 160
+        && ap.city is string && ap.city.size() >= 1 && ap.city.size() <= 120
+        && ap.country is string && ap.country.size() >= 1 && ap.country.size() <= 120
+        && ap.region is string && ap.region in ['EU', 'UK', 'US', 'IN', 'CA', 'OTHER']
+        && ap.lat is number && ap.lon is number;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'onboardingCompleted', 'settings', 'notifications', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'onboardingCompleted', 'acceptedTermsAt', 'settings', 'notifications', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('acceptedTermsAt' in data) || (data.acceptedTermsAt is string && data.acceptedTermsAt.size() <= 64))
+        && data.onboardingCompleted is bool
+        && isValidSettingsMap(data.settings)
+        && data.notifications is list && data.notifications.size() <= 40
+        && (data.notifications.size() == 0 || data.notifications[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrip(data, userId, tripId) {
+      return data.keys().hasAll(['ownerId', 'id', 'airline', 'airlineCode', 'flightNumber', 'date', 'scheduledDeparture', 'scheduledArrival', 'origin', 'destination', 'bookingReference', 'cabinClass', 'passengers', 'passengerName', 'passengerEmail', 'status', 'delayMinutes', 'reason', 'checklistState', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'isSample', 'airline', 'airlineCode', 'flightNumber', 'date', 'scheduledDeparture', 'scheduledArrival', 'origin', 'destination', 'bookingReference', 'cabinClass', 'passengers', 'passengerName', 'passengerEmail', 'status', 'delayMinutes', 'arrivalDelayMinutes', 'departureDelayMinutes', 'reason', 'newDeparture', 'newArrival', 'missedConnection', 'connectingFlight', 'terminal', 'gate', 'flightDataMeta', 'checklistState', 'gamePlan', 'killingTimePlan', 'returnAlarm', 'bookingSummary', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == tripId
+        && (!('isSample' in data) || data.isSample is bool)
+        && data.airline is string && data.airline.size() >= 1 && data.airline.size() <= 120
+        && data.airlineCode is string && data.airlineCode.size() >= 2 && data.airlineCode.size() <= 4
+        && data.flightNumber is string && data.flightNumber.size() >= 2 && data.flightNumber.size() <= 16
+        && data.date is string && data.date.size() == 10
+        && data.scheduledDeparture is string && data.scheduledDeparture.size() >= 4 && data.scheduledDeparture.size() <= 10
+        && data.scheduledArrival is string && data.scheduledArrival.size() >= 4 && data.scheduledArrival.size() <= 10
+        && isValidAirportMap(data.origin)
+        && isValidAirportMap(data.destination)
+        && data.bookingReference is string && data.bookingReference.size() <= 16
+        && data.cabinClass is string && data.cabinClass in ['Economy', 'Premium Economy', 'Business', 'First']
+        && data.passengers is int && data.passengers >= 1 && data.passengers <= 9
+        && data.passengerName is string && data.passengerName.size() <= 120
+        && data.passengerEmail is string && data.passengerEmail.size() <= 200
+        && data.status is string && data.status in ['on_time', 'delayed', 'canceled', 'diverted']
+        && data.delayMinutes is number && data.delayMinutes >= 0 && data.delayMinutes <= 10080
+        && (!('arrivalDelayMinutes' in data) || (data.arrivalDelayMinutes is number && data.arrivalDelayMinutes >= 0 && data.arrivalDelayMinutes <= 10080))
+        && (!('departureDelayMinutes' in data) || (data.departureDelayMinutes is number && data.departureDelayMinutes >= 0 && data.departureDelayMinutes <= 10080))
+        && data.reason is string && data.reason in ['weather', 'technical', 'crew', 'atc', 'operational', 'unknown']
+        && (!('newDeparture' in data) || (data.newDeparture is string && data.newDeparture.size() <= 10))
+        && (!('newArrival' in data) || (data.newArrival is string && data.newArrival.size() <= 10))
+        && (!('missedConnection' in data) || data.missedConnection is bool)
+        && (!('connectingFlight' in data) || data.connectingFlight == null || data.connectingFlight is map)
+        && (!('terminal' in data) || (data.terminal is string && data.terminal.size() <= 40))
+        && (!('gate' in data) || (data.gate is string && data.gate.size() <= 40))
+        && (!('flightDataMeta' in data) || data.flightDataMeta == null || data.flightDataMeta is map)
+        && data.checklistState is map
+        && (!('gamePlan' in data) || data.gamePlan == null || data.gamePlan is map)
+        && (!('killingTimePlan' in data) || data.killingTimePlan == null || data.killingTimePlan is map)
+        && (!('returnAlarm' in data) || data.returnAlarm == null || data.returnAlarm is map)
+        && (!('bookingSummary' in data) || data.bookingSummary == null || data.bookingSummary is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClaim(data, userId) {
+      return data.keys().hasAll(['ownerId', 'tripId', 'status', 'letterSubject', 'letterBody', 'submittedDate', 'followUpDeadline', 'notes', 'history', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'tripId', 'status', 'letterSubject', 'letterBody', 'submittedDate', 'followUpDeadline', 'notes', 'history', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.tripId)
+        && data.status is string && data.status in ['Draft', 'Sent', 'Awaiting response', 'Paid', 'Rejected']
+        && data.letterSubject is string && data.letterSubject.size() <= 300
+        && data.letterBody is string && data.letterBody.size() <= 20000
+        && data.submittedDate is string && data.submittedDate.size() <= 32
+        && data.followUpDeadline is string && data.followUpDeadline.size() <= 32
+        && data.notes is string && data.notes.size() <= 4000
+        && data.history is list && data.history.size() <= 100
+        && (data.history.size() == 0 || data.history[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId, expenseId) {
+      return data.keys().hasAll(['ownerId', 'id', 'tripId', 'category', 'description', 'amount', 'currency', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'tripId', 'category', 'description', 'amount', 'currency', 'date', 'photoDataUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == expenseId
+        && isValidId(data.tripId)
+        && data.category is string && data.category in ['Meals', 'Hotel', 'Transport', 'Toiletries', 'Communications', 'Other']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && data.currency is string && data.currency.size() == 3
+        && data.date is string && data.date.size() == 10
+        && (!('photoDataUrl' in data) || data.photoDataUrl == null || (data.photoDataUrl is string && data.photoDataUrl.size() <= 350000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, messageId) {
+      return data.keys().hasAll(['ownerId', 'id', 'tripId', 'role', 'text', 'createdAtIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'tripId', 'role', 'text', 'simpleText', 'createdAtIso', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == messageId
+        && isValidId(data.tripId)
+        && data.role is string && data.role in ['user', 'model']
+        && data.text is string && data.text.size() <= 20000
+        && (!('simpleText' in data) || data.simpleText == null || (data.simpleText is string && data.simpleText.size() <= 20000))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderSummary(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'orderId', 'provider', 'mode', 'flightNumber', 'airline', 'originIata', 'destinationIata', 'date', 'departureTime', 'arrivalTime', 'bookingReference', 'totalAmount', 'currency', 'status', 'isTestOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'orderId', 'provider', 'mode', 'flightNumber', 'airline', 'originIata', 'destinationIata', 'date', 'departureTime', 'arrivalTime', 'bookingReference', 'totalAmount', 'currency', 'status', 'isTestOrder', 'tripId', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == docId
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128
+        && data.provider is string && data.provider in ['mock', 'duffel', 'amadeus']
+        && data.mode is string && data.mode in ['mock', 'test', 'live']
+        && data.flightNumber is string && data.flightNumber.size() >= 2 && data.flightNumber.size() <= 16
+        && data.airline is string && data.airline.size() >= 1 && data.airline.size() <= 120
+        && data.originIata is string && data.originIata.size() >= 3 && data.originIata.size() <= 4
+        && data.destinationIata is string && data.destinationIata.size() >= 3 && data.destinationIata.size() <= 4
+        && data.date is string && data.date.size() == 10
+        && data.departureTime is string && data.departureTime.size() >= 4 && data.departureTime.size() <= 10
+        && data.arrivalTime is string && data.arrivalTime.size() >= 4 && data.arrivalTime.size() <= 10
+        && data.bookingReference is string && data.bookingReference.size() >= 2 && data.bookingReference.size() <= 24
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000
+        && data.currency is string && data.currency in ['USD', 'INR', 'GBP', 'EUR', 'CAD']
+        && data.status is string && data.status in ['confirmed', 'pending', 'canceled', 'changed']
+        && data.isTestOrder is bool
+        && (!('tripId' in data) || data.tripId == null || (data.tripId is string && isValidId(data.tripId)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // User profile & preferences (private to owner; listing /users is forbidden)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'onboardingCompleted', 'acceptedTermsAt', 'settings', 'notifications', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User trips
+      match /trips/{tripId} {
+        allow get: if isValidId(userId) && isValidId(tripId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(tripId) && isOwner(userId)
+          && isValidTrip(incoming(), userId, tripId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(tripId) && isOwner(userId)
+          && isValidTrip(incoming(), userId, tripId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isSample', 'airline', 'airlineCode', 'flightNumber', 'date', 'scheduledDeparture', 'scheduledArrival', 'origin', 'destination', 'bookingReference', 'cabinClass', 'passengers', 'passengerName', 'passengerEmail', 'status', 'delayMinutes', 'arrivalDelayMinutes', 'departureDelayMinutes', 'reason', 'newDeparture', 'newArrival', 'missedConnection', 'connectingFlight', 'terminal', 'gate', 'flightDataMeta', 'checklistState', 'gamePlan', 'killingTimePlan', 'returnAlarm', 'bookingSummary', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(tripId) && isOwner(userId);
+      }
+
+      // User claims
+      match /claims/{claimId} {
+        allow get: if isValidId(userId) && isValidId(claimId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(claimId) && isOwner(userId)
+          && isValidClaim(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(claimId) && isOwner(userId)
+          && isValidClaim(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().tripId == existing().tripId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'letterSubject', 'letterBody', 'submittedDate', 'followUpDeadline', 'notes', 'history', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(claimId) && isOwner(userId);
+      }
+
+      // User expenses / receipts
+      match /expenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(expenseId) && isOwner(userId)
+          && isValidExpense(incoming(), userId, expenseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(expenseId) && isOwner(userId)
+          && isValidExpense(incoming(), userId, expenseId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().tripId == existing().tripId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'description', 'amount', 'currency', 'date', 'photoDataUrl', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+      }
+
+      // User help messages
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(messageId) && isOwner(userId)
+          && isValidMessage(incoming(), userId, messageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(messageId) && isOwner(userId)
+          && isValidMessage(incoming(), userId, messageId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().tripId == existing().tripId
+          && incoming().role == existing().role
+          && incoming().createdAtIso == existing().createdAtIso
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'simpleText', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+
+      // User booking order summaries (no card numbers or ID numbers stored)
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(orderId) && isOwner(userId)
+          && isValidOrderSummary(incoming(), userId, orderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(orderId) && isOwner(userId)
+          && isValidOrderSummary(incoming(), userId, orderId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().orderId == existing().orderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'tripId', 'bookingReference', 'totalAmount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+      }
+    }
+  }
+}

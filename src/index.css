@@ -1,0 +1,249 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-logo: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-xs: 0.89rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.95rem;
+  --text-sm--line-height: 1.45;
+}
+
+:root,
+html[data-theme="calm_blue"] {
+  --fc-bg: #F7FAFC;
+  --fc-surface: #FFFFFF;
+  --fc-surface-alt: #EDF3FA;
+  --fc-primary: #1E5AA8;
+  --fc-primary-fg: #FFFFFF;
+  --fc-accent: #F59E0B;
+  --fc-accent-fg: #1A2433;
+  --fc-text: #1A2433;
+  --fc-muted: #5B6B7F;
+  --fc-border: #D5DFEC;
+  --fc-tint-bg: #EFF5FC;
+  --fc-tint-border: #BDD2EE;
+  --fc-success: #1B7F4C;
+  --fc-success-bg: #ECFDF3;
+  --fc-success-border: #A6DFC0;
+  --fc-warning: #B45309;
+  --fc-warning-bg: #FFFBEB;
+  --fc-warning-border: #FCD34D;
+  --fc-danger: #B42318;
+  --fc-danger-bg: #FEF2F2;
+  --fc-danger-border: #F5B8B3;
+  color-scheme: light;
+}
+
+html[data-theme="sunrise"] {
+  --fc-bg: #FFF8F1;
+  --fc-surface: #FFFFFF;
+  --fc-surface-alt: #FCEEE2;
+  --fc-primary: #C2410C;
+  --fc-primary-fg: #FFFFFF;
+  --fc-accent: #0F766E;
+  --fc-accent-fg: #FFFFFF;
+  --fc-text: #2B1D14;
+  --fc-muted: #5B6B7F;
+  --fc-border: #ECD6C3;
+  --fc-tint-bg: #FFF0E5;
+  --fc-tint-border: #F5C4A1;
+  --fc-success: #1B7F4C;
+  --fc-success-bg: #ECFDF3;
+  --fc-success-border: #A6DFC0;
+  --fc-warning: #B45309;
+  --fc-warning-bg: #FFFBEB;
+  --fc-warning-border: #FCD34D;
+  --fc-danger: #B42318;
+  --fc-danger-bg: #FEF2F2;
+  --fc-danger-border: #F5B8B3;
+  color-scheme: light;
+}
+
+html[data-theme="lagoon"] {
+  --fc-bg: #F2FBFA;
+  --fc-surface: #FFFFFF;
+  --fc-surface-alt: #E2F4F2;
+  --fc-primary: #0F766E;
+  --fc-primary-fg: #FFFFFF;
+  --fc-accent: #F97316;
+  --fc-accent-fg: #11292B;
+  --fc-text: #11292B;
+  --fc-muted: #5B6B7F;
+  --fc-border: #C6E4E0;
+  --fc-tint-bg: #E8F7F5;
+  --fc-tint-border: #A8DDD6;
+  --fc-success: #1B7F4C;
+  --fc-success-bg: #ECFDF3;
+  --fc-success-border: #A6DFC0;
+  --fc-warning: #B45309;
+  --fc-warning-bg: #FFFBEB;
+  --fc-warning-border: #FCD34D;
+  --fc-danger: #B42318;
+  --fc-danger-bg: #FEF2F2;
+  --fc-danger-border: #F5B8B3;
+  color-scheme: light;
+}
+
+html[data-theme="boarding_pass"] {
+  --fc-bg: #FFF9EC;
+  --fc-surface: #FFFFFF;
+  --fc-surface-alt: #F7EEDB;
+  --fc-primary: #0B2545;
+  --fc-primary-fg: #FFFFFF;
+  --fc-accent: #E4572E;
+  --fc-accent-fg: #1B1B1B;
+  --fc-text: #1B1B1B;
+  --fc-muted: #5B6B7F;
+  --fc-border: #E5D8BF;
+  --fc-tint-bg: #F4F6FA;
+  --fc-tint-border: #C7D3E3;
+  --fc-success: #1B7F4C;
+  --fc-success-bg: #ECFDF3;
+  --fc-success-border: #A6DFC0;
+  --fc-warning: #B45309;
+  --fc-warning-bg: #FFFBEB;
+  --fc-warning-border: #FCD34D;
+  --fc-danger: #B42318;
+  --fc-danger-bg: #FEF2F2;
+  --fc-danger-border: #F5B8B3;
+  color-scheme: light;
+}
+
+html[data-theme="night"],
+html.dark {
+  --fc-bg: #0F172A;
+  --fc-surface: #1E293B;
+  --fc-surface-alt: #263449;
+  --fc-primary: #38BDF8;
+  --fc-primary-fg: #0F172A;
+  --fc-accent: #FBBF24;
+  --fc-accent-fg: #0F172A;
+  --fc-text: #F1F5F9;
+  --fc-muted: #CBD5E1;
+  --fc-border: #334155;
+  --fc-tint-bg: #17283F;
+  --fc-tint-border: #2C4A6E;
+  --fc-success: #4ADE80;
+  --fc-success-bg: #102C22;
+  --fc-success-border: #1F5A41;
+  --fc-warning: #FBBF24;
+  --fc-warning-bg: #2D220D;
+  --fc-warning-border: #694C13;
+  --fc-danger: #FCA5A5;
+  --fc-danger-bg: #36161B;
+  --fc-danger-border: #7D2C34;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 18px;
+    background-color: var(--fc-bg);
+    color: var(--fc-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-logo {
+    font-family: var(--font-logo);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Gentle GPU-only press & hover feedback on interactive buttons */
+  button:not(:disabled):not(.no-press) {
+    transition-property: scale, opacity, background-color, border-color, color;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (hover: hover) {
+    button:not(:disabled):not(.no-press):hover {
+      scale: 1.015;
+    }
+  }
+
+  button:not(:disabled):not(.no-press):active {
+    scale: 0.97;
+  }
+}
+
+/* Clean horizontal hairline divider for cards */
+.ticket-divider {
+  border-top: 1px solid var(--fc-border);
+}
+
+@keyframes fc-cloud-drift-slow {
+  0% {
+    transform: translate3d(-14vw, 0, 0);
+  }
+  100% {
+    transform: translate3d(114vw, 0, 0);
+  }
+}
+
+@keyframes fc-plane-glide {
+  0% {
+    transform: translate3d(-12vw, 18px, 0) rotate(-6deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(112vw, -48px, 0) rotate(-6deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fc-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.fc-shimmer-bar {
+  background: linear-gradient(
+    90deg,
+    var(--fc-surface-alt) 25%,
+    var(--fc-border) 50%,
+    var(--fc-surface-alt) 75%
+  );
+  background-size: 200% 100%;
+  animation: fc-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .fc-shimmer-bar {
+    animation: none !important;
+    background: var(--fc-surface-alt);
+  }
+
+  button:not(:disabled):not(.no-press):hover,
+  button:not(:disabled):not(.no-press):active {
+    scale: 1 !important;
+  }
+}
